@@ -1,3 +1,24 @@
+local function atlasStartupError(message)
+    message = tostring(message)
+    pcall(function() if type(writefile) == "function" then writefile("atlas-startup-error.txt", message) end end)
+    pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Atlas startup failed", Text = string.sub(message, 1, 180), Duration = 30 }) end)
+    pcall(function()
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "AtlasStartupError"; gui.ResetOnSpawn = false; gui.DisplayOrder = 100000
+        gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+        local text = Instance.new("TextLabel")
+        text.Size = UDim2.new(0.9, 0, 0, 180); text.Position = UDim2.new(0.05, 0, 0.1, 0)
+        text.BackgroundColor3 = Color3.fromRGB(35, 20, 20); text.TextColor3 = Color3.new(1, 1, 1)
+        text.TextWrapped = true; text.TextSize = 16
+        text.Text = "Atlas startup failed\n" .. string.sub(message, 1, 700) .. "\nDetails: atlas-startup-error.txt"
+        text.Parent = gui
+    end)
+end
+if _G.loading then
+    atlasStartupError("A previous Atlas load is still marked as running. Restart Roblox before loading this build again.")
+    return
+end
+local atlasStartupOk, atlasStartupFailure = xpcall(function()
 -- discord.gg/syncrypt
 
 if _G.loading then return end
@@ -24,7 +45,10 @@ local VirtualUser = getService("VirtualUser")
 local RunService = getService("RunService")
 local Lighting = getService("Lighting")
 
-while not localPlayer.PlayerGui:FindFirstChild("LoadingScreenGui") or localPlayer.PlayerGui.LoadingScreenGui.LoadingMessage.Visible do
+while true do
+	local loadingGui = localPlayer.PlayerGui:FindFirstChild("LoadingScreenGui")
+	local loadingMessage = loadingGui and loadingGui:FindFirstChild("LoadingMessage")
+	if not loadingMessage or not loadingMessage.Visible then break end
 	RunService.Heartbeat:Wait()
 end
 
@@ -69965,3 +69989,1119 @@ more accurate dodging]],
 
 				local toolNames = { "Dark Scythe", "Gummyballer", "Tide Popper", "Petal Wand" }
 				rbcEquipmentFolder.AddDropdown("Best Blue Mask", maskNames, nil, nil, "rbc", "bluemask", { Width = 250 })
+				rbcEquipmentFolder.AddDropdown("Best Red Mask", maskNames, nil, nil, "rbc", "redmask", { Width = 250 })
+				rbcEquipmentFolder.AddDropdown("Best White Mask", maskNames, nil, nil, "rbc", "whitemask", { Width = 250 })
+				controls["Auto RBC Tool"] = rbcEquipmentFolder.AddSwitch("Auto Equip Tool", nil, "rbc", "tool")
+				rbcEquipmentFolder.AddSlider("Minimum Round", nil, 4, 25, "rbc", "toolround", { Left = true })
+				rbcEquipmentFolder.AddDropdown("Best Blue Tool", toolNames, nil, nil, "rbc", "bluetool", { Width = 250 })
+				rbcEquipmentFolder.AddDropdown("Best Red Tool", toolNames, nil, nil, "rbc", "redtool", { Width = 250 })
+				rbcEquipmentFolder.AddDropdown("Best White Tool", toolNames, nil, nil, "rbc", "whitetool", { Width = 250 })
+				rbcEquipmentFolder.Toggle(true, true)
+				rbcAmuletFolder.AddSwitch("Auto Cog Amulet", nil, "amulet", "rbc")
+				rbcAmuletFolder.AddSwitch("Auto Keep Old", nil, "amulet", "rbc2")
+				rbcAmuletFolder.AddAmuletModal("Cog Amulet", "rbc")
+				rbcAmuletFolder.Toggle(true, true)
+			end
+
+			do
+				local webhook = controls.webhook
+				local Webhook = webhook.AddFolder("Webhook")
+				local webhookFolder = webhook.AddFolder("Webhook Settings", true)
+				local graphFolder = webhook.AddFolder("Graph Settings")
+				local dashboardFolder = webhook.AddFolder("Dashboard Settings")
+				local webhook2 = cfg.webhook
+
+				Webhook.AddSwitch("Enable Webhook", function(enabled)
+					if not (not enabled or not webhook2.items or inventory.start) then
+						pcall(discord.Items)
+					end
+
+					if not enabled or threads:Get("webhook") then
+						if not enabled then
+							threads:Cancel("webhook")
+						end
+					else
+						threads:Add("webhook", function()
+							while true do
+								discord:SendHoney()
+								task.wait(webhook2.interval * 60)
+							end
+						end)
+					end
+				end, "webhook", "enabled")
+
+				local webhookUrlBox = nil
+
+				webhookUrlBox = Webhook.AddTextBox("Webhook URL", function(url)
+					if url == "" or not (not string.find(url, "discord.com/api/webhooks/") and not string.find(url, "discordapp.com/api/webhooks/")) then
+						webhook2.url = url
+						saveConfig()
+					else
+						webhookUrlBox.Set("")
+						ui.Notify("Webhook", "Invalid webhook URL")
+					end
+				end, webhook2.url, true)
+
+				webhookUrlBox.Set(webhook2.url)
+
+				Webhook.AddSlider("Webhook Interval (minutes)", function(intervalMinutes)
+					if threads:Get("webhook") then
+						threads:Cancel("webhook")
+
+						if webhook2.enabled then
+							threads:Add("webhook", function()
+								while task.wait(intervalMinutes * 60) do
+									discord:SendHoney()
+								end
+							end)
+						end
+					end
+				end, 1, 60, "webhook", "interval", { Left = true })
+
+				Webhook.AddButton("Send Test", function()
+					discord:SendHoney(true)
+				end, 86)
+
+				Webhook.Toggle(true)
+				webhookFolder.AddSwitch("Send Balloon Pollen", nil, "webhook", "balloon")
+				webhookFolder.AddSwitch("Send Nectars", nil, "webhook", "nectars")
+				webhookFolder.AddSwitch("Send Planters", nil, "webhook", "planters")
+
+				webhookFolder.AddSwitch("Send Items", function(n)
+					if n and webhook2.enabled and not inventory.start then
+						pcall(discord.Items)
+					end
+				end, "webhook", "items")
+
+				webhookFolder.AddSwitch("Send Console", nil, "webhook", "console")
+
+				webhookFolder.AddSwitch("Send Stickers", function(n)
+					watchAlerts(n)
+				end, "webhook", "stickers")
+
+				webhookFolder.AddSwitch("Send Beequips", function(enabled)
+					if not enabled or threads:Get("beequips") then
+						if not enabled then
+							threads:Cancel("beequips")
+						end
+					else
+						threads:Add("beequips", function()
+							local previousCache = gameApi:Cache()
+
+							while task.wait(30) do
+								if not (not webhook2.enabled or webhook2.url == "" or state.disconnect) then
+									local currentCache = gameApi:Cache()
+									local newBeequipLines = {}
+
+									for _, beequipLocation in ipairs({ "Case", "Storage", "Inbox" }) do
+										for _, beequip in ipairs(currentCache.Beequips[beequipLocation]) do
+											if beequip.IDs then
+												local alreadyKnown = nil
+
+												for _, oldLocation in ipairs({ "Case", "Storage", "Inbox" }) do
+													for _, oldBeequip in ipairs(previousCache.Beequips[oldLocation]) do
+														if oldBeequip.IDs then
+															local idsMatch = true
+
+															for i, idPart in ipairs(beequip.IDs) do
+																if idPart ~= oldBeequip.IDs[i] then
+																	idsMatch = false
+																	break
+																end
+															end
+
+															if idsMatch then
+																alreadyKnown = true
+																break
+															end
+														end
+													end
+
+													if not alreadyKnown then
+														continue
+													end
+													break
+												end
+
+												if not alreadyKnown then
+													local resolvedBeequip = beequipLocation == "Case" and secureCall(beequip.FetchBeequip, beequip, currentCache) or beequip
+													table.insert(newBeequipLines, secureCall(resolvedBeequip.GetTypeDef, resolvedBeequip).DisplayName .. " - " .. math.round(beequip.Q * 5 * 10) / 10 .. " potential")
+												end
+											end
+										end
+									end
+
+									previousCache = currentCache
+
+									if #newBeequipLines > 0 then
+										discord.Send("Collected Beequip(s)", table.concat(newBeequipLines, "\n") .. "\nTimestamp: <t:" .. os.time() .. ":R>")
+									end
+								end
+							end
+						end)
+					end
+				end, "webhook", "beequips")
+
+				webhookFolder.AddSwitch("Send Quest Done", function(n)
+					if n then
+						local n, z = pcall(function()
+							local y = require(gameApi.Events).ClientCall
+
+							if not isfunctionhooked(y) then
+								local O
+
+								O = hookfunction(y, function(...)
+									local H = { ... }
+									local G = H[1]
+
+									if (G == "CompleteQuest" or G == "CompleteQuestFromPool") and state and not state.disconnect and cfg.webhook.enabled and cfg.webhook.questdone2 and cfg.webhook.url ~= "" then
+										threadCount += 1
+
+										threads:Add(threadCount, function()
+											tokenFilter.ClientCall(G, H[2])
+										end)
+									end
+
+									return O(...)
+								end)
+
+								tokenFilter.list[y] = true
+							end
+						end)
+
+						if not n then
+							ui.Notify("Send Quest Done", "Failed to hook function:\n" .. tostring(z))
+						end
+					end
+				end, "webhook", "questdone2", { Hook = true })
+
+				webhookFolder.AddSwitch("Send Digital Bee Drives", nil, "webhook", "drives")
+				webhookFolder.AddSwitch("Send Dapper Bear Shop", nil, "webhook", "dappershop")
+				webhookFolder.AddSwitch("Send Disconnect", nil, "webhook", "disconnect")
+
+				webhookFolder.AddTextBox("Disconnect Ping ID", function(n)
+					webhook2.disconnectid = n
+					saveConfig()
+				end, "webhook", "disconnectid")
+
+				webhookFolder.Toggle(true, true)
+
+				graphFolder.AddSwitch("Enabled", function(n)
+					discord:GraphStart(n)
+					watchAlerts(n)
+				end, "webhook", "graph")
+
+				graphFolder.AddSwitch("Natro Macro Branding", nil, "webhook", "natro")
+				local graphUrlBox = nil
+
+				graphUrlBox = graphFolder.AddTextBox("Webhook URL", function(graphurl)
+					if graphurl == "" or not (not string.find(graphurl, "discord.com/api/webhooks/") and not string.find(graphurl, "discordapp.com/api/webhooks/")) then
+						webhook2.graphurl = graphurl
+						saveConfig()
+					else
+						graphUrlBox.Set("")
+						ui.Notify("Webhook", "Invalid webhook URL")
+					end
+				end, webhook2.graphurl, true)
+
+				graphUrlBox.Set(webhook2.graphurl)
+
+				graphFolder.AddButton("Send Test", function()
+					discord:SendGraph(true)
+				end, 86)
+
+				graphFolder.Toggle(true, true)
+
+				dashboardFolder.AddSwitch("Enabled", function(enabled)
+					discord:GraphStart(enabled)
+					watchAlerts(enabled)
+
+					if not (not enabled or inventory.start) then
+						pcall(discord.Items)
+					end
+
+					if not enabled or threads:Get("dashboard") then
+						if not enabled then
+							threads:Cancel("dashboard")
+						end
+					else
+						threads:Add("dashboard", function()
+							while true do
+								discord:SendDashboard()
+								task.wait(240)
+							end
+						end)
+					end
+				end, "webhook", "dashboard")
+
+				dashboardFolder.AddTextBox("API Key", function(n)
+					webhook2.key = n
+					saveConfig()
+				end, webhook2.key, true)
+
+				dashboardFolder.AddLabel("Made by rosegoldisntgay")
+
+				dashboardFolder.AddButton("Copy Link", function()
+					setclipboard("https://gumtune.net")
+					ui.Notify("Dashboard", "Copied dashboard link to clipboard")
+				end, 86)
+
+				dashboardFolder.Toggle(true, true)
+			end
+
+			do
+				local config = controls.config
+				local Movement = config.AddFolder("Movement")
+				local Settings = config.AddFolder("Settings", true)
+				local cannonSwitch = nil
+				local jumpSwitch = nil
+				local tweenSpeedSlider = nil
+
+				local Movement2 = Movement.AddDropdown("Movement", { "Tween", "Walk" }, nil, function(newMovement, oldMovement)
+					if cannonSwitch then
+						if oldMovement ~= newMovement and threads:Get("Autofarm") then
+							threads:Cancel("Autofarm")
+							stopMovement()
+
+							if not state.stop and not (not cfg.autofarm.enabled or threads:Get("Autofarm")) then
+								threads:Add("Autofarm", autofarmLoop)
+							end
+						end
+
+						local beeGate = workspace.Gates:FindFirstChild("15 Bee Gate")
+
+						if beeGate then
+							beeGate.Frame.CanCollide = false
+						end
+
+						local isWalk = newMovement == "Walk"
+						cannonSwitch.SetVisible(isWalk)
+						jumpSwitch.SetVisible(isWalk)
+						tweenSpeedSlider.SetVisible(not isWalk)
+						Movement.Refresh()
+
+						pcall(function()
+							UserSettings().GameSettings.TouchCameraMovementMode = 1
+						end)
+
+						if newMovement ~= "Tween" then
+							if not (oldMovement ~= "Tween" or newMovement ~= "Walk") then
+								pcall(function()
+									for n, n in ipairs(workspace.Decorations["Diamond Mask Hall"]:GetChildren()) do
+										if n:FindFirstChild("TouchInterest") then
+											n.CanTouch = true
+										end
+									end
+
+									workspace.RetroEvent.RetroChallengePortal.Trigger.CanTouch = true
+									workspace.Decorations["30BeeZone"].Pit.CanTouch = true
+								end)
+							end
+						else
+							pcall(function()
+								for n, n in ipairs(workspace.Decorations["Diamond Mask Hall"]:GetChildren()) do
+									if n:FindFirstChild("TouchInterest") then
+										n.CanTouch = false
+									end
+								end
+
+								workspace.RetroEvent.RetroChallengePortal.Trigger.CanTouch = false
+								workspace.Decorations["30BeeZone"].Pit.CanTouch = false
+							end)
+						end
+					end
+				end, "vars", "movement", { Width = 250 })
+
+				if cfg.vars.movement == "Tween" then
+					cfg.vars.cannon = false
+					cfg.vars.jumpshortcuts = false
+				end
+
+				cannonSwitch = Movement.AddSwitch("Use Red Cannon", function(n)
+					setCannonPaths(n)
+				end, "vars", "cannon")
+
+				jumpSwitch = Movement.AddSwitch("Use Jump Shortcuts", function(n)
+					setJumpPaths(n)
+				end, "vars", "jumpshortcuts")
+
+				controls["Use Red Cannon"] = cannonSwitch
+				local walkSpeedSlider = nil
+				local multiplierSlider = nil
+
+				if cfg.vars.walkspeed > 90 then
+					cfg.vars.walkspeed = 90
+				end
+
+				if cfg.vars.tweenspeed > 12 and _G.unlocktween ~= true then
+					cfg.vars.tweenspeed = 12
+				end
+
+				Movement.AddSwitch("Enable Walk Speed", function(enabled)
+					if not enabled then
+						threads:Cancel("walkspeed")
+					else
+						threads:Add("walkspeed", function()
+							while task.wait(0.1) do
+								if not cfg.vars.walkdynamic then
+									local walkspeed = cfg.vars.walkspeed
+
+									if getHumanoid().WalkSpeed < walkspeed then
+										local walkspeed2 = cfg.vars.walkspeed
+										getHumanoid().WalkSpeed = walkspeed2
+										continue
+									end
+								end
+
+								if cfg.vars.walkdynamic then
+									local modifiers = gameApi:Cache({ "ModifierCaches", "Value" })
+
+									if not (not modifiers or not modifiers.PlayerMovespeed or not modifiers.PlayerMovespeed._) then
+										local walkSpeed = modifiers.PlayerMovespeed._ * cfg.vars.walkspeed2
+
+										if cfg.vars.walkspeed < walkSpeed then
+											walkSpeed = cfg.vars.walkspeed
+										end
+
+										if getHumanoid().WalkSpeed < walkSpeed then
+											getHumanoid().WalkSpeed = walkSpeed
+										end
+									end
+								end
+							end
+						end)
+					end
+				end, "vars", "walkspeedenabled")
+
+				local dynamicSpeedSwitch = Movement.AddSwitch("Dynamic Walk Speed", function(n)
+					if walkSpeedSlider then
+						walkSpeedSlider.SetTitle(n and "Maximum Walk Speed" or "Walk Speed")
+						multiplierSlider.SetVisible(n)
+						Movement.Refresh()
+					end
+				end, "vars", "walkdynamic")
+
+				walkSpeedSlider = Movement.AddSlider("Walk Speed", nil, 30, 90, "vars", "walkspeed", { Left = true })
+				multiplierSlider = Movement.AddSlider("Walk Speed Multiplier", nil, 1, 2, "vars", "walkspeed2", { Left = true, Decimal = true })
+
+				tweenSpeedSlider = Movement.AddSlider("Tween Speed", function()
+					if threads:Get("Autofarm") then
+						threads:Cancel("Autofarm")
+						stopMovement()
+
+						if not state.stop and cfg.autofarm.enabled and not threads:Get("Autofarm") then
+							threads:Add("Autofarm", autofarmLoop)
+						end
+					end
+				end, 1, _G.unlocktween and 40 or 12, "vars", "tweenspeed", { Left = true })
+
+				Movement.AddLabel("Speeds above 70 and 8 are not recommended")
+				Movement.AddLabel("If your character is sliding or stuck on ledges change it")
+				Movement.Toggle(true, true)
+				dynamicSpeedSwitch.Set(cfg.vars.walkdynamic)
+				Movement2.Set(cfg.vars.movement)
+
+				Movement.AddButton("Copy Discord", function()
+					setclipboard("discord.gg/syncrypt")
+					ui.Notify("Discord", "Copied the invite! (discord.gg/syncrypt)")
+				end, 96)
+
+				Movement.Toggle(true)
+				local config2 = state.config
+				local now = nil
+
+				local configDropdown = Settings.AddDropdown("Selected Config", nil, nil, function(n)
+					config2 = n
+				end)
+
+				configDropdown.SetValue(config2)
+
+				for _, configPath in ipairs(listfiles("atlas")) do
+					local normalizedPath = string.gsub(configPath, "\\", "/")
+
+					if not (normalizedPath == "atlas/default.json" or normalizedPath == "atlas/default.json" or not string.find(normalizedPath, ".json")) then
+						local add = configDropdown.Add
+						local configName = string.gsub(string.gsub(normalizedPath, "atlas/", ""), ".json", "")
+						add(configName)
+					end
+				end
+
+				Settings.AddTextBox("Autoload For Username", function(username)
+					if username ~= "" then
+						writefile("atlas-" .. username .. ".json", config2 .. ".json")
+						ui.Notify("Config", "Set autoload for " .. username .. " to " .. config2)
+					else
+						ui.Notify("Config", "Invalid username")
+					end
+				end, nil, nil, { Clear = true, Size = 200 })
+
+				Settings.AddTextBox("Rename Config", function(config3)
+					if config3 == "" or string.lower(config3) == "default" then
+						ui.Notify("Config", "Invalid config name")
+					elseif string.len(config3) > 50 then
+						ui.Notify("Config", "Config name too long")
+					elseif not isfile("atlas/" .. config2 .. ".json") then
+						ui.Notify("Config", "Config not found")
+					else
+						configDropdown.Remove(config2)
+						configDropdown.Add(config3)
+						writefile("atlas/" .. config3 .. ".json", readfile("atlas/" .. config2 .. ".json"))
+						delfile("atlas/" .. config2 .. ".json")
+
+						if state.config == config2 then
+							state.config = config3
+							writefile("atlas-" .. localPlayer.Name .. ".json", config3 .. ".json")
+						end
+
+						config2 = config3
+						configDropdown.SetValue(config3)
+						ui.Notify("Config", "Renamed config to " .. config3)
+					end
+				end, nil, nil, { Clear = true, Size = 200 })
+
+				Settings.AddButton("Export Config To Clipboard", function()
+					if not isfile("atlas/" .. config2 .. ".json") then
+						ui.Notify("Config", "Config not found")
+					else
+						local ok, result = pcall(HttpService.JSONDecode, HttpService, readfile("atlas/" .. config2 .. ".json"))
+
+						if not ok then
+							warn(result)
+							ui.Notify("Config Error", "Failed to load config")
+						else
+							result.webhook = {}
+							result.detected = {}
+							result.toys.stackselect = false
+							result.toys.discardselect = false
+							setclipboard(HttpService:JSONEncode(result))
+							ui.Notify("Config", "Exported config " .. config2 .. " to clipboard")
+						end
+					end
+				end, 175)
+
+				Settings.AddButton("Delete Config", function()
+					if not isfile("atlas/" .. config2 .. ".json") then
+						ui.Notify("Config", "Config not found")
+					elseif state.config ~= config2 then
+						if not now or os.clock() - now > 5 then
+							now = os.clock()
+							ui.Notify("Config Warning", "Are you sure you want to delete\nconfig " .. config2 .. "?")
+						else
+							configDropdown.Remove(config2)
+							configDropdown.SetValue(state.config)
+							delfile("atlas/" .. config2 .. ".json")
+							ui.Notify("Config", "Deleted config " .. config2)
+						end
+					else
+						ui.Notify("Config", "Cannot delete currently loaded config")
+					end
+				end, 96)
+
+				Settings.AddButton("Load Config", function()
+					if not isfile("atlas/" .. config2 .. ".json") then
+						ui.Notify("Config", "Config not found")
+					else
+						writefile("atlas-" .. localPlayer.Name .. ".json", config2 .. ".json")
+						task.wait(0.1)
+						loadstring(game:HttpGet(getUrl("script.lua")))()
+					end
+				end, 86)
+
+				Settings.AddHorizontalAlignment(10)
+
+				Settings.AddDropdown("Create Config", { "Default", "Blue", "Red" }, nil, function(presetType)
+					local fileName = "Preset 1.json"
+
+					while isfile("atlas/" .. fileName) do
+						fileName = string.gsub(fileName, "%d", function(n)
+							return tonumber(n) + 1
+						end)
+					end
+
+					if presetType == "Default" then
+						writefile("atlas/" .. fileName, readfile("atlas/default.json"))
+					elseif presetType ~= "Blue" then
+						if presetType == "Red" then
+							writefile("atlas/" .. fileName, game:HttpGet(getUrl("configred.json")))
+						end
+					else
+						writefile("atlas/" .. fileName, game:HttpGet(getUrl("configblue.json")))
+					end
+
+					ui.Notify("Config", "Created config " .. string.gsub(fileName, ".json", ""))
+					local add = configDropdown.Add
+					local baseName = string.gsub(fileName, ".json", "")
+					add(baseName)
+				end)
+
+				Settings.AddTextBox("Import Config", function(configJson)
+					if configJson == "" or not string.find(configJson, "{") or not string.find(configJson, "}") then
+						ui.Notify("Config", "Invalid config data")
+					else
+						local ok, result = pcall(HttpService.JSONDecode, HttpService, configJson)
+
+						if not ok then
+							warn(result)
+							ui.Notify("Config Error", "Failed to import config")
+							return
+						end
+
+						local fileName = "Preset 1.json"
+
+						while isfile("atlas/" .. fileName) do
+							fileName = string.gsub(fileName, "%d", function(n)
+								return tonumber(n) + 1
+							end)
+						end
+
+						result.webhook = nil
+						result.detected = nil
+
+						if result.toys then
+							result.toys.stackselect = nil
+						end
+
+						if result.toys then
+							result.toys.discardselect = nil
+						end
+
+						local add = configDropdown.Add
+						local baseName = string.gsub(fileName, ".json", "")
+						add(baseName)
+						writefile("atlas/" .. fileName, HttpService:JSONEncode(result))
+						ui.Notify("Config", "Imported config as " .. string.gsub(fileName, ".json", ""))
+					end
+				end, nil, nil, { Clear = true, Size = 200 })
+
+				Settings.Toggle(true, true)
+			end
+
+			do
+				local debug_ = controls.debug
+				local Debug = debug_.AddFolder("Debug")
+				local antiLagFolder = debug_.AddFolder("Anti Lag", true)
+				local detectedFolder = debug_.AddFolder("Detected Features")
+
+				Debug.AddSwitch("Anonymous Mode", function(enabled)
+					if not state.hive then
+						return
+					end
+					local text = state.hive.Display.Gui.Frame.OwnerName.Text
+
+					if not enabled or text == "Atlas" then
+						if not enabled and text == "Atlas" then
+							for _, child in ipairs(workspace.Honeycombs:GetChildren()) do
+								local value = child.Owner.Value
+								child.Display.Gui.Frame.OwnerName.Text = value and value.Name or ""
+							end
+
+							for _, child in ipairs(workspace.HivePlatforms:GetChildren()) do
+								local Circle = child:FindFirstChild("Circle")
+								local value = child.PlayerRef.Value
+
+								if Circle then
+									Circle.SurfaceGui.TextLabel.Text = value and value.Name or ""
+								end
+							end
+						end
+					else
+						for _, child in ipairs(workspace.Honeycombs:GetChildren()) do
+							child.Display.Gui.Frame.OwnerName.Text = "Atlas"
+						end
+
+						for _, child in ipairs(workspace.HivePlatforms:GetChildren()) do
+							local Circle = child:FindFirstChild("Circle")
+
+							if Circle then
+								Circle.SurfaceGui.TextLabel.Text = "Atlas"
+							end
+						end
+					end
+				end, "misc", "anonymous", { Tooltip = "This hides names at hives (client side)" })
+
+				Debug.AddSwitch("Farm Multiple Fields", function(enabled)
+					if not enabled or controls["Field 2"].IsVisible() then
+						if not enabled and controls["Field 2"].IsVisible() then
+							controls.Field.SetTitle("Field")
+							controls.Field.SetValue(cfg.autofarm.field1)
+							controls["Field 2"].SetVisible(false)
+							controls["Field 3"].SetVisible(false)
+							controls["Field Interval"].SetVisible(false)
+							controls.Farming.Refresh()
+						end
+					else
+						controls.Field.SetTitle("Field 1")
+						controls.Field.SetValue(cfg.autofarm.field1)
+						controls["Field 2"].SetVisible(true)
+						controls["Field 3"].SetVisible(true)
+						controls["Field Interval"].SetVisible(true)
+						controls.Farming.Refresh()
+					end
+				end, "misc", "farmmultiplefields")
+
+				Debug.AddSwitch("Mobile Toggle Button", function(n)
+					ScreenGui.Button.Visible = n
+				end, "misc", "mobiletoggle")
+
+				Debug.AddSwitch("Show Atlas Console", function(n)
+					logger.toggle(n)
+				end, "misc", "console")
+
+				local now = nil
+				local rejoinSwitch = nil
+
+				rejoinSwitch = Debug.AddSwitch("Auto Rejoin", function(enabled)
+					if not (not enabled or not rejoinSwitch or not (not now or not not (os.clock() - now > 5))) then
+						now = os.clock()
+						rejoinSwitch.Set(false)
+
+						ui.Notify("Auto Rejoin", [[If you join a vip from a link you will rejoin a
+public server.
+Are you sure you want to enable it?]])
+					end
+				end, "misc", "autorejoin2", { Tooltip = "You need to have atlas in your\nautoexec folder" })
+
+				Debug.Toggle(true)
+
+				antiLagFolder.AddSwitch("Hide Tokens", function(n)
+					if n then
+						local n, p = pcall(function()
+							local u = require(ReplicatedStorage.CollectiblesAnimator)
+
+							if not isfunctionhooked(u.Spawn) then
+								local P
+
+								P = hookfunction(u.Spawn, function(...)
+									if not ... or not tracked then
+										return P(...)
+									else
+										tokenFilter.TokenSpawn(...)
+									end
+								end)
+
+								hookfunction(u.AnimateCollect, function()
+								end)
+
+								hookfunction(u.Destroy, function()
+								end)
+
+								hookfunction(u.Update, function()
+								end)
+
+								tokenFilter.list[u.AnimateCollect] = true
+								tokenFilter.list[u.Destroy] = true
+								tokenFilter.list[u.Update] = true
+								tokenFilter.list[u.Spawn] = true
+								local P = workspace:FindFirstChild("Collectibles")
+
+								if P then
+									P:Destroy()
+									tracked.tokenlink = {}
+									tracked.tokens = {}
+								end
+							end
+						end)
+
+						if not n then
+							ui.Notify("Hide Tokens", "Failed to hook function:\n" .. tostring(p))
+						end
+					end
+				end, "antilag", "tokens", { Hook = true })
+
+				antiLagFolder.AddSwitch("Hide Particles", function(n)
+					if n then
+						local n, p = pcall(function()
+							local o = require(ReplicatedStorage.LocalAmulets).CreatePlayerAmulets
+
+							if not isfunctionhooked(o) then
+								hookfunction(o, function()
+								end)
+
+								tokenFilter.list[o] = true
+							end
+
+							local o = require(ReplicatedStorage.LocalFX).ClientRun
+
+							if not isfunctionhooked(o) then
+								local l
+
+								l = hookfunction(o, function(...)
+									local G = { ... }
+									local u, y = G[1], G[2]
+									if not u or not y or not tracked or tokenFilter:LocalFX(u, y) then
+										return l(...)
+									end
+								end)
+
+								tokenFilter.list[o] = true
+								state.precise = true
+							end
+						end)
+
+						if not n then
+							ui.Notify("Hide Particles", "Failed to hook function:\n" .. tostring(p))
+						end
+					end
+				end, "antilag", "particles", { Hook = true })
+
+				antiLagFolder.AddSwitch("Hide Precise Targets", function(n)
+					if n then
+						local n, p = pcall(function()
+							local O = require(ReplicatedStorage.LocalFX).ClientRun
+
+							if not isfunctionhooked(O) then
+								local P
+
+								P = hookfunction(O, function(...)
+									local H = { ... }
+									local G, L = H[1], H[2]
+									if not G or not L or not tracked or tokenFilter:LocalFX(G, L) then
+										return P(...)
+									end
+								end)
+
+								tokenFilter.list[O] = true
+								state.precise = true
+							end
+						end)
+
+						if not n then
+							ui.Notify("Hide Precise Targets", "Failed to hook function:\n" .. tostring(p))
+						end
+					end
+				end, "antilag", "precise", { Hook = true })
+
+				antiLagFolder.AddSwitch("Hide Duped Tokens", function(n)
+					if n then
+						local n, p = pcall(function()
+							local y = require(ReplicatedStorage.DupedTokensAnimator)
+
+							if not isfunctionhooked(y.Spawn) then
+								local P
+
+								P = hookfunction(y.Spawn, function(H)
+									if not H or not tracked then
+										return P(H)
+									else
+										tokenFilter:DupedTokenSpawn(H)
+									end
+								end)
+
+								tokenFilter.list[y.Spawn] = true
+								local P
+
+								P = hookfunction(y.Destroy, function(H, Z)
+									if not H or not tracked then
+										return P(H, Z)
+									else
+										tokenFilter.DupedTokenDestroy(H)
+									end
+								end)
+
+								tokenFilter.list[y.Destroy] = true
+								local P
+
+								P = hookfunction(y.Charge, function(H)
+									if not H or not tracked then
+										return P(H)
+									else
+										tokenFilter.DupedTokenCharge(H)
+									end
+								end)
+
+								tokenFilter.list[y.Charge] = true
+								local P
+
+								P = hookfunction(y.Uncharge, function(O)
+									if not O or not tracked then
+										return P(O)
+									else
+										tokenFilter.DupedTokenUncharge(O)
+									end
+								end)
+
+								tokenFilter.list[y.Uncharge] = true
+								local P = workspace.Camera:FindFirstChild("DupedTokens")
+
+								if P then
+									P:Destroy()
+									tracked.dupedbear = {}
+									tracked.dupedsmiley = {}
+									tracked.dupedtokens = {}
+								end
+							end
+						end)
+
+						if not n then
+							ui.Notify("Hide Duped Tokens", "Failed to hook function:\n" .. tostring(p))
+						end
+					end
+				end, "antilag", "dupedtokens", { Hook = true })
+
+				antiLagFolder.AddSwitch("Hide Marks", function(n)
+					if n then
+						local n, p = pcall(function()
+							local L = require(ReplicatedStorage.ClientScripts.Listeners.StationsListener).Actions
+
+							if not isfunctionhooked(L.Spawn) then
+								local l
+
+								l = hookfunction(L.Spawn, function(u)
+									if tracked then
+										tokenFilter.StationSpawn(u)
+									else
+										return l(l)
+									end
+								end)
+
+								local l
+
+								l = hookfunction(L.AnimDestroy, function(u)
+									if tracked then
+										tracked.precisemark[u.Id] = nil
+										tracked.marks[u.Id] = nil
+									else
+										return l(l)
+									end
+								end)
+
+								tokenFilter.list[L.AnimDestroy] = true
+								tokenFilter.list[L.Spawn] = true
+								local l = workspace:FindFirstChild("Stations")
+
+								if l then
+									l:Destroy()
+									tracked.precisemark = {}
+									tracked.marks = {}
+								end
+							end
+						end)
+
+						if not n then
+							ui.Notify("Hide Marks", "Failed to hook function:\n" .. tostring(p))
+						end
+					end
+				end, "antilag", "stations", { Hook = true })
+
+				antiLagFolder.AddSwitch("Hide Bees", function(n)
+					if n and not connections:Get("bees") then
+						for n, n in ipairs(workspace.Bees:GetChildren()) do
+							n:Destroy()
+						end
+
+						connections:Add("bees", workspace.Bees.ChildAdded:Connect(function(n)
+							RunService.Heartbeat:Wait()
+							n:Destroy()
+						end))
+					end
+				end, "antilag", "bees")
+
+				antiLagFolder.AddSwitch("Hide Flowers", function(n)
+					if n then
+						local n = workspace:FindFirstChild("Flowers")
+
+						if n then
+							n:Destroy()
+						end
+					end
+				end, "antilag", "flowers")
+
+				antiLagFolder.AddSwitch("Destroy Balloons", function(n)
+					if n then
+						local n = workspace.Balloons:FindFirstChild("FieldBalloons")
+
+						if n then
+							n:Destroy()
+						end
+
+						tracked.balloons = {}
+					end
+				end, "antilag", "balloons")
+
+				local destroyTexturesSwitch = antiLagFolder.AddSwitch("Destroy Textures", function(n)
+					if not n then
+						cfg.antilag.textures = n
+						saveConfig()
+					else
+						local L = workspace.Toys["Sticker Printer"].StickerPrinterModel
+						local y = workspace.Toys["Sticker Stack"].StackModel
+						local o = workspace:FindFirstChild("Collectibles")
+						local Z = workspace.Particles
+
+						for p, p in ipairs(workspace:GetDescendants()) do
+							local P = p.ClassName
+
+							if P == "BasePart" or P == "Part" or P == "WedgePart" or P == "TrussPart" or P == "UnionOperation" or P == "SpawnLocation" then
+								if p.CollisionGroup == "BoostBallBarrier" then
+									p:Destroy()
+								else
+									p.Material = Enum.Material.Plastic
+									p.Reflectance = 0
+								end
+							elseif (P == "Decal" or P == "Texture") and p.Texture ~= "rbxassetid://3581259086" and not p:IsDescendantOf(L) and not p:IsDescendantOf(y) and (not state.hive or not p:IsDescendantOf(state.hive)) and (not o or not p:IsDescendantOf(o)) and not p:IsDescendantOf(Z) then
+								p:Destroy()
+							elseif P == "ParticleEmitter" and p.Name ~= "PuffshroomSpores" and not p:IsDescendantOf(Z) then
+								p:Destroy()
+							end
+						end
+
+						cfg.antilag.textures = n
+						saveConfig()
+					end
+				end)
+
+				antiLagFolder.AddSwitch("Destroy Decorations", function(n)
+					if n then
+						local n = workspace:FindFirstChild("Amulets")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Shell Amulets")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Stickbug Amulets")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("BallArrowFolder")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("BoostBalls")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Campsite")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("ClassicMinigame")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Cubs")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Faces")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("FieldDecos")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Frame")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Frogs")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Goo")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Paths")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Invisible Walls")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Leaderboards")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Territories")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("TheGamesEvent")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("TheGames_WideBanners")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Bee Bear Hive")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Noob Bear")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("OnettNPC")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Pro Bear")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("Top Bear")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("BuckoAtHQ")
+
+						if n then
+							n:Destroy()
+						end
+
+						local n = workspace:FindFirstChild("RileyAtHQ")
+
+						if n then
